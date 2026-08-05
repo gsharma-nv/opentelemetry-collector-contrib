@@ -11,6 +11,7 @@ datadog/api:
       "old_name2": "new_name2"
     span_name_as_resource_name: true
     trace_buffer: 10
+    disable_usage_metrics: true
 
 datadog/api2:
   hostname: customhostname

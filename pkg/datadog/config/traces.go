@@ -132,6 +132,10 @@ type TracesExporterConfig struct {
 	// The default value is 0, meaning the Datadog Agent TracerPayloads are unbuffered.
 	TraceBuffer int `mapstructure:"trace_buffer"`
 
+	// DisableUsageMetrics disables the self-generated metrics that report trace exporter usage.
+	// The default value is false.
+	DisableUsageMetrics bool `mapstructure:"disable_usage_metrics"`
+
 	// flushInterval defines the interval in seconds at which the writer flushes traces
 	// to the intake; used in tests.
 	flushInterval float64

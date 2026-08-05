@@ -404,6 +404,12 @@ exporters:
       #
       # trace_buffer: 10
 
+      ## @param disable_usage_metrics - disables self-generated trace exporter usage metrics - optional
+      ## When true, the exporter does not submit `otel.datadog_exporter.traces.running`
+      ## or `datadog.otel.gateway` metrics derived from incoming traces.
+      #
+      # disable_usage_metrics: false
+
     ## @param host_metadata - custom object - optional
     ## Host metadata specific configuration.
     ## Host metadata is the information used for populating the infrastructure list, the host map and providing host tags functionality within the Datadog app.
