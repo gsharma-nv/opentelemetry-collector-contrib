@@ -143,8 +143,9 @@ func (exp *traceExporter) consumeTraces(
 		case source.InvalidKind:
 		}
 	}
-
-	exp.exportUsageMetrics(ctx, hosts, tags)
+	if !exp.cfg.Traces.DisableUsageMetrics {
+		exp.exportUsageMetrics(ctx, hosts, tags)
+	}
 	return nil
 }
 

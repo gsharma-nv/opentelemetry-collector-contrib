@@ -694,7 +694,8 @@ func TestLoadConfig(t *testing.T) {
 						PeerTagsAggregation:    true,
 						ComputeStatsBySpanKind: true,
 					},
-					TraceBuffer: 10,
+					TraceBuffer:         10,
+					DisableUsageMetrics: true,
 				},
 				Logs: LogsConfig{
 					TCPAddrConfig: confignet.TCPAddrConfig{

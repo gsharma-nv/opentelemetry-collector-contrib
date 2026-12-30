@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -226,6 +227,84 @@ func testTracesSource(t *testing.T, enableReceiveResourceSpansV2 bool) {
 			}
 		})
 	}
+}
+
+func TestTracesDisableUsageMetrics(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		enableReceiveResourceSpansV2 bool
+	}{
+		{name: "ReceiveResourceSpansV1"},
+		{name: "ReceiveResourceSpansV2", enableReceiveResourceSpansV2: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testTracesDisableUsageMetrics(t, tc.enableReceiveResourceSpansV2)
+		})
+	}
+}
+
+func testTracesDisableUsageMetrics(t *testing.T, enableReceiveResourceSpansV2 bool) {
+	prevVal := featuregates.ReceiveResourceSpansV2FeatureGate.IsEnabled()
+	require.NoError(t, featuregate.GlobalRegistry().Set("datadog.EnableReceiveResourceSpansV2", enableReceiveResourceSpansV2))
+	defer func() {
+		require.NoError(t, featuregate.GlobalRegistry().Set("datadog.EnableReceiveResourceSpansV2", prevVal))
+	}()
+
+	var seriesRequests atomic.Int64
+	metricsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == testutil.MetricV2Endpoint {
+			seriesRequests.Add(1)
+		}
+		_, err := w.Write([]byte(`{"status":"ok"}`))
+		require.NoError(t, err)
+	}))
+	defer metricsServer.Close()
+
+	traceRequests := make(chan struct{}, 1)
+	tracesServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		traceRequests <- struct{}{}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer tracesServer.Close()
+
+	cfg := datadogconfig.Config{
+		API: datadogconfig.APIConfig{Key: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+		Metrics: datadogconfig.MetricsConfig{
+			TCPAddrConfig: confignet.TCPAddrConfig{Endpoint: metricsServer.URL},
+		},
+		Traces: datadogconfig.TracesExporterConfig{
+			TCPAddrConfig: confignet.TCPAddrConfig{Endpoint: tracesServer.URL},
+			TracesConfig: datadogconfig.TracesConfig{
+				IgnoreResources: []string{},
+			},
+			TraceBuffer:         2,
+			DisableUsageMetrics: true,
+		},
+		HostMetadata: datadogconfig.HostMetadataConfig{Enabled: false},
+	}
+	cfg.Traces.SetFlushInterval(0.1)
+
+	exp, err := NewFactory().CreateTraces(t.Context(), exportertest.NewNopSettings(metadata.Type), &cfg)
+	require.NoError(t, err)
+
+	traces := simpleTraces(map[string]any{
+		attributes.AttributeDatadogHostname: "customer-host-one",
+	}, nil, ptrace.SpanKindInternal)
+	otherTraces := simpleTraces(map[string]any{
+		attributes.AttributeDatadogHostname: "customer-host-two",
+	}, nil, ptrace.SpanKindInternal)
+	otherTraces.ResourceSpans().At(0).CopyTo(traces.ResourceSpans().AppendEmpty())
+
+	require.NoError(t, exp.ConsumeTraces(t.Context(), traces))
+	assert.Zero(t, seriesRequests.Load(), "trace export must not submit Datadog metric series")
+
+	select {
+	case <-traceRequests:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timeout waiting for trace export")
+	}
+	assert.Zero(t, seriesRequests.Load(), "trace export must not submit Datadog metric series")
+	require.NoError(t, exp.Shutdown(t.Context()))
 }
 
 func TestTraceExporter(t *testing.T) {

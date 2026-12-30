@@ -367,6 +367,10 @@ $defs:
     description: TracesExporterConfig Traces configuration in DD exporter
     type: object
     properties:
+      disable_usage_metrics:
+        description: DisableUsageMetrics disables the self-generated metrics that report
+          trace exporter usage. The default value is false.
+        type: boolean
       trace_buffer:
         description: TraceBuffer specifies the number of Datadog Agent TracerPayloads
           to buffer before dropping. The default value is 0, meaning the Datadog Agent
